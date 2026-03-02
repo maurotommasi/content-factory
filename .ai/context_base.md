@@ -39,12 +39,13 @@ Brief Intake (Telegram/Web/API)
 - **Monitoring**: Grafana + Prometheus
 
 ## Key Design Decisions
-1. **n8n as orchestrator** — visual workflow builder, 400+ integrations, self-hosted = free
-2. **Photopea over Canva API** — full PSD support, smart object replacement, pixel-level control, free
-3. **Creatomate over Remotion** — faster to production, visual template editor, no React required
-4. **rembg over remove.bg** — unlimited free processing, self-hosted, no API costs
-5. **Telegram Bot as primary UI** — influencers live on their phones, instant access, no app install
-6. **gpt-image-1 over DALL-E 3** — DALL-E 3 deprecated May 2026, gpt-image-1 is the successor
+1. **Playwright as PRIMARY access to ChatGPT + Higgsfield** — browser automation logs into web UIs, uses all features via DOM interaction, downloads results. API is FALLBACK only. Saves cost (ChatGPT Plus $20/mo flat vs per-image API costs) and unlocks full 53-tool Higgsfield web UI
+2. **n8n as orchestrator** — visual workflow builder, 400+ integrations, self-hosted = free
+3. **Photopea over Canva API** — full PSD support, smart object replacement, pixel-level control, free
+4. **Creatomate over Remotion** — faster to production, visual template editor, no React required
+5. **rembg over remove.bg** — unlimited free processing, self-hosted, no API costs
+6. **Telegram Bot as primary UI** — influencers live on their phones, instant access, no app install
+7. **Dual-access pattern everywhere** — Playwright (primary, cheaper) → API (fallback, reliable) for ChatGPT and Higgsfield
 
 ## Repository Structure
 ```

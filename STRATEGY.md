@@ -47,7 +47,7 @@
 |---|---------|-------------|--------------------|--------------------|
 | 1 | **Telegram Bot Interface** | Primary UI: user sends a text prompt (or voice note transcribed) to a Telegram bot, receives generated content back as media messages with approve/edit/regenerate buttons | Bot responds within 10s with acknowledgment; content delivered within 5 min; inline keyboard for approve/edit/regenerate/publish | L |
 | 2 | **AI Content Brief Generator** | GPT-4o takes a simple prompt ("fitness motivation sunrise") and generates a full content brief: concept, mood, color palette, copy for each platform, hashtags, posting time recommendation | Brief generated in < 15s; includes platform-specific captions (IG, TikTok, YT, X, LinkedIn); hashtags ranked by relevance; optimal posting time per timezone | M |
-| 3 | **AI Image Generation Pipeline** | Generate images from the content brief using gpt-image-1 (primary) with Stability AI as fallback. Multiple variants per brief (3-5 options). Supports style presets (minimal, bold, vintage, neon, etc.) | 3 image variants generated per request; < 30s per image; style preset applied consistently; 1024x1024 base resolution; transparent background option | L |
+| 3 | **AI Image Generation Pipeline** | Generate images from the content brief using a **dual-access strategy**: (A) **Playwright browser automation** — logs into ChatGPT web UI, sends image generation prompts conversationally, downloads generated images (primary method — leverages ChatGPT Plus subscription, no per-image API cost); (B) **OpenAI API (gpt-image-1)** as programmatic fallback when browser automation is unavailable or for high-throughput batch jobs; (C) **Stability AI API** as secondary fallback. Also supports **Higgsfield Soul 2.0 via Playwright** — navigates to Higgsfield web platform, generates images using Soul 2.0/Nano Banana/Seedream, downloads results. Multiple variants per brief (3-5 options). Supports style presets (minimal, bold, vintage, neon, etc.) | 3 image variants generated per request; < 60s per image via Playwright (< 30s via API); style preset applied consistently; 1024x1024 base resolution; transparent background option; Playwright session reuse for speed; cookie/session persistence between generations | XL |
 | 4 | **Photopea Mockup Engine** | Automated PSD template system: load brand-specific PSD templates, replace smart objects with AI-generated images, apply text overlays (captions, watermarks, handles), export at platform-specific dimensions | PSD template loaded in < 3s; smart object replaced correctly; text layers updated; export at 1080x1080 (feed), 1080x1920 (story/reel), 1200x628 (link preview); batch export all sizes in < 10s | XL |
 | 5 | **Multi-Platform Image Resizer** | Automated export pipeline: take one master image and produce correctly sized, formatted, compressed versions for Instagram (feed, story, reel cover), TikTok, YouTube (thumb, banner), X/Twitter, LinkedIn, Pinterest, Facebook | All platform dimensions produced from one source; correct aspect ratios; file size optimized (< 5MB per image); WebP + PNG + JPEG variants; watermark overlay option | M |
 | 6 | **n8n Workflow Orchestration** | Central workflow engine connecting all services: brief → images → mockups → video → resize → deliver. Visual workflow editor for customization. Webhook triggers for external integrations | n8n self-hosted in Docker; all workflows importable from JSON; webhook endpoints for Telegram bot; error handling with retry + notification; workflow execution < 5 min end-to-end | XL |
@@ -58,8 +58,8 @@
 
 | # | Feature | Description | Acceptance Criteria | Complexity |
 |---|---------|-------------|--------------------|--------------------|
-| 1 | **AI Video Generation** | Auto-generate short-form video (15-60s) from content brief using dual pipeline: (A) Creatomate templates for branded content (text animations, product showcases, slideshows) and (B) Higgsfield AI for avatar-based content (Soul: text2image for scene generation, DoP: image2video for motion, Speak v2: lip-sync talking-head videos with AI presenter). FFmpeg merges clips, adds overlays, compresses for platform specs | Video rendered in < 3 min; 1080x1920 (vertical) and 1920x1080 (horizontal) variants; text animations; background music; Higgsfield avatar lip-sync for talking-head content; Creatomate for branded template content | XL |
-| 2 | **ChatGPT Conversational Content Workshop** | Interactive mode: user chats with the bot to iteratively refine content. "Make it more edgy", "Add a CTA", "Change the color palette to ocean tones", "Generate 5 more like this but for LinkedIn" | Conversation context maintained; edits applied to existing content (not regenerated from scratch); supports image re-generation with modified prompts; supports caption rewrites | L |
+| 1 | **AI Video Generation (Playwright + API dual-access)** | Auto-generate short-form video (15-60s) from content brief using triple pipeline: (A) **Creatomate API** for template-based branded content (text animations, product showcases, slideshows); (B) **Higgsfield via Playwright** — browser automation navigates to higgsfield.ai, uses Soul 2.0 for scene images, DoP for image→video, Speak v2 for lip-sync, Kling for text→video, Cinema Studio for multi-scene, Click to Ad for product URLs, all controlled via Playwright browser sessions with persistent login; (C) **Higgsfield API** as programmatic fallback for batch/high-throughput jobs. FFmpeg merges clips, adds overlays, compresses for platform specs | Video rendered in < 3 min; 1080x1920 (vertical) and 1920x1080 (horizontal) variants; text animations; background music; Higgsfield avatar lip-sync for talking-head content; Playwright accesses all 53 Higgsfield tools via web UI; Creatomate for branded template content | XL |
+| 2 | **ChatGPT Conversational Content Workshop (via Playwright)** | Interactive mode: Playwright maintains a persistent ChatGPT browser session. User chats with the Telegram bot → bot relays to ChatGPT web UI via Playwright → ChatGPT refines content iteratively. "Make it more edgy", "Add a CTA", "Change the color palette to ocean tones", "Generate 5 more like this but for LinkedIn". Playwright captures ChatGPT's full responses including generated images, code blocks, and formatted text | Conversation context maintained in ChatGPT's native session (unlimited context); edits applied to existing content (not regenerated from scratch); Playwright downloads generated images directly from ChatGPT chat; supports image re-generation with modified prompts; supports caption rewrites; session persists across multiple user interactions | L |
 | 3 | **Auto-Publish to Platforms** | One-tap publish: after approval, content is automatically posted to selected platforms via their APIs (Instagram, TikTok, YouTube, X/Twitter, LinkedIn, Facebook, Pinterest) | OAuth connection per platform; publish within 60s of approval; correct media format per platform; caption + hashtags applied per platform; publish confirmation with post URL | XL |
 | 4 | **Carousel / Multi-Image Generator** | Generate carousel/slide posts (up to 10 images): AI creates a narrative arc across slides, each slide has unique visual + text, consistent brand style throughout | Up to 10 slides per carousel; consistent visual style; text readable at mobile size; swipe-worthy hooks on slide 1; CTA on last slide; export as individual PNGs + carousel bundle | L |
 | 5 | **Batch Content Generation** | "Generate a week of content" / "Create 30 posts for March": AI plans an editorial calendar, generates diverse content across themes, avoids repetition, spaces posting optimally | Batch of 7-30 posts generated; diverse themes and formats; editorial calendar output; estimated generation time shown; progress updates via Telegram | M |
@@ -101,12 +101,14 @@
 
 | Service | Purpose | Auth Method | Rate Limits | Monthly Cost |
 |---------|---------|-------------|-------------|-------------|
-| OpenAI API (gpt-4o-mini) | Captions, hashtags, briefs (volume) | API Key | Tier-based | ~$5-15 |
-| OpenAI API (gpt-4o) | Complex briefs, content strategy | API Key | Tier-based | ~$5-10 |
-| OpenAI API (gpt-image-1) | AI image generation | API Key | Tier-based | ~$20-50 |
-| Stability AI API | Image generation (variety/fallback) | API Key | Credits-based | ~$10-20 |
-| Creatomate API | Video rendering from templates | API Key | Plan-based | $41-89/mo |
-| Higgsfield AI (53 tools) | Full AI media suite: Soul 2.0 (text2image), Soul ID (character consistency), DoP (image2video), Speak v2 (lip-sync), Kling 2.6/3.0 (video gen), Cinema Studio (multi-scene), Photodump (batch scenes), Click to Ad (URL→ad), UGC Factory, Recast (face swap), 70+ camera presets. See `docs/HIGGSFIELD_TOOLS_REFERENCE.md` for complete 53-tool catalog | hf-api-key + hf-secret headers | Plan-based | Usage-based |
+| OpenAI API (gpt-4o-mini) | Captions, hashtags, briefs (volume) — text-only, always via API | API Key | Tier-based | ~$5-15 |
+| OpenAI API (gpt-4o) | Complex briefs, content strategy — text-only, always via API | API Key | Tier-based | ~$5-10 |
+| **ChatGPT Web (via Playwright)** | **PRIMARY image generation method** — Playwright logs into ChatGPT web UI, sends prompts, downloads generated images. Leverages ChatGPT Plus subscription ($20/mo flat) instead of per-image API costs. Also used for interactive content refinement | **Playwright browser session** (cookie persistence) | ChatGPT Plus rate limits | ~$20/mo (Plus sub) |
+| OpenAI API (gpt-image-1) | **FALLBACK** image generation — used for batch jobs or when Playwright session is unavailable | API Key | Tier-based | ~$10-30 (reduced, fallback only) |
+| Stability AI API | Image generation (variety/secondary fallback) | API Key | Credits-based | ~$10-20 |
+| Creatomate API | Video rendering from templates (always via API — no web UI needed) | API Key | Plan-based | $41-89/mo |
+| **Higgsfield Web (via Playwright)** | **PRIMARY access to all 53 Higgsfield tools** — Playwright logs into higgsfield.ai, navigates to each tool (Soul 2.0, DoP, Speak v2, Kling, Cinema Studio, Click to Ad, UGC Factory, Recast, Photodump, etc.), submits generation jobs, polls for completion, downloads results. Full catalog in `docs/HIGGSFIELD_TOOLS_REFERENCE.md` | **Playwright browser session** (cookie persistence) | Plan-based | Higgsfield subscription |
+| Higgsfield Cloud API | **FALLBACK** for batch/high-throughput — used when Playwright is busy or for parallel job processing | hf-api-key + hf-secret headers | Plan-based | Usage-based |
 | Photopea (Docker self-hosted) | PSD mockup automation | N/A (local) | N/A | $0 |
 | rembg (Docker self-hosted) | Background removal | N/A (local) | N/A | $0 |
 | Meta Graph API v21.0 | Instagram + Facebook publishing | OAuth 2.0 | 200/user/hour | $0 |
@@ -159,10 +161,33 @@ content-factory/
 │   │   │   └── queue/          # BullMQ job consumer for mockup requests
 │   │   └── package.json
 │   │
-│   ├── browser-automator/      # Playwright Web Automation (cross-service)
+│   ├── browser-automator/      # Playwright Web Automation — PRIMARY access layer for ChatGPT + Higgsfield
 │   │   ├── src/
-│   │   │   ├── core/           # Playwright context management, proxy rotation
-│   │   │   ├── chatgpt/        # ChatGPT web automation (image generation via chat UI)
+│   │   │   ├── core/           # Playwright browser/context pool, session persistence, cookie management
+│   │   │   │   ├── pool.ts     # Browser context pool (reuse logged-in sessions)
+│   │   │   │   ├── session.ts  # Cookie/localStorage persistence (stay logged in across restarts)
+│   │   │   │   ├── stealth.ts  # Anti-detection (user-agent rotation, fingerprint masking)
+│   │   │   │   └── retry.ts    # Retry logic (page reload, re-login on session expiry)
+│   │   │   ├── chatgpt/        # ChatGPT Web Automation (PRIMARY image generation)
+│   │   │   │   ├── auth.ts     # Login to ChatGPT (email/password or session cookie restore)
+│   │   │   │   ├── chat.ts     # Send prompts, wait for response, parse output
+│   │   │   │   ├── image.ts    # Trigger image generation, wait for render, download result
+│   │   │   │   ├── refine.ts   # Iterative refinement ("make it more X", "change Y")
+│   │   │   │   └── download.ts # Extract and download generated images from chat DOM
+│   │   │   ├── higgsfield/     # Higgsfield Web Automation (PRIMARY access to 53 tools)
+│   │   │   │   ├── auth.ts     # Login to higgsfield.ai (session cookie persistence)
+│   │   │   │   ├── soul.ts     # Navigate to Soul 2.0, submit prompt, download image
+│   │   │   │   ├── soul-id.ts  # Create/manage persistent character avatars
+│   │   │   │   ├── dop.ts      # Upload image → DoP, select camera preset, download video
+│   │   │   │   ├── speak.ts    # Navigate to Speak v2/Lipsync Studio, submit text, download video
+│   │   │   │   ├── kling.ts    # Kling 2.6/3.0 text→video via web UI
+│   │   │   │   ├── cinema.ts   # Cinema Studio multi-scene video production
+│   │   │   │   ├── click-to-ad.ts  # Paste product URL → auto-generate UGC ad
+│   │   │   │   ├── ugc.ts      # UGC Factory batch content generation
+│   │   │   │   ├── photodump.ts    # Same character → multiple scenes
+│   │   │   │   ├── recast.ts   # Face swap in existing videos
+│   │   │   │   ├── effects.ts  # Style transfer, outfit swap, relight, visual effects
+│   │   │   │   └── download.ts # Poll for completion, extract download URLs from DOM
 │   │   │   ├── photopea/       # Photopea web fallback (if Docker unavailable)
 │   │   │   ├── platforms/      # Platform-specific automation (login, post, scrape analytics)
 │   │   │   └── scrapers/       # Trending hashtags, competitor content, reference images
@@ -330,7 +355,7 @@ content-factory/
 | # | Milestone | Deliverables | Success Criteria |
 |---|-----------|-------------|-----------------|
 | M1 | **Infrastructure & Foundation** | Docker Compose stack (n8n, Photopea, rembg, PostgreSQL, Redis, MinIO), NestJS API skeleton, Telegram bot skeleton, shared types, CI/CD pipeline | All services start with `docker compose up`; health checks pass; CI runs locally with `act`; bot responds to /start |
-| M2 | **AI Content Brain** | GPT-4o integration for briefs/captions/hashtags; gpt-image-1 + Stability AI image generation; prompt engineering system with style presets; brand kit system | Text prompt → full brief in < 15s; 3 image variants in < 90s; brand kit applied to prompts; style presets (10+ presets) produce visually distinct results |
+| M2 | **AI Content Brain + Playwright Access Layer** | GPT-4o API for text briefs/captions/hashtags; **Playwright → ChatGPT web** as primary image generation (persistent session, cookie management, DOM parsing, image download); **Playwright → Higgsfield web** as primary AI image/video generation (Soul 2.0, Soul ID); OpenAI API (gpt-image-1) + Stability AI as API fallbacks; prompt engineering system with style presets; brand kit system; session persistence for ChatGPT + Higgsfield logins | Text prompt → full brief in < 15s; 3 image variants via Playwright → ChatGPT in < 90s; Playwright sessions persist across restarts (no re-login per job); fallback to API works automatically when Playwright fails; brand kit applied to prompts; style presets (10+ presets) produce visually distinct results |
 | M3 | **Photopea Mockup Engine** | Playwright + Photopea Docker automation; PSD template system (smart object replacement); text overlay engine; multi-format export pipeline | PSD template loaded + smart object replaced + exported in < 10s; 10+ starter templates (IG feed, story, carousel, YT thumb); brand kit (logo, colors, handle) applied automatically |
 | M4 | **Image Processing Pipeline** | sharp multi-platform resizer; rembg background removal integration; watermark engine; format optimizer; n8n workflow connecting all image services | One source image → all platform dimensions in < 5s; background removal in < 5s; watermark correctly positioned; WebP + PNG + JPEG variants; file size < 5MB |
 | M5 | **Video Production** | Dual video pipeline: (A) Creatomate API for template-based branded content + (B) Higgsfield AI integration (Soul 2.0 image gen, Soul ID character consistency, DoP image→video, Speak v2 lip-sync, Kling 3.0 text→video, Cinema Studio multi-scene, Click to Ad, UGC Factory); FFmpeg post-processing; n8n video workflow. See `docs/HIGGSFIELD_TOOLS_REFERENCE.md` for all 53 Higgsfield tools | Template video rendered < 2 min (Creatomate); AI avatar lip-sync video < 3 min (Higgsfield Speak v2); cinematic reel < 3 min (Kling 3.0 + DoP); character consistent across all generations (Soul ID); 5+ Creatomate templates + 5+ Higgsfield pipelines |
@@ -482,6 +507,11 @@ content-factory/
 | AI-generated images don't match influencer's brand aesthetic | M | M | Style presets with detailed prompts; brand kit color injection into prompts; iterative refinement via chatbot; allow image upload as style reference |
 | Docker Compose stack too resource-heavy for small VPS | M | L | Profile memory usage; Photopea workers scale independently; start with 2 Photopea instances, scale as needed |
 | gpt-image-1 pricing changes (OpenAI model deprecation pattern) | L | M | Abstract behind generation interface; support multiple providers; monitor deprecation notices |
+| ChatGPT web UI DOM changes break Playwright selectors | H | M | Use resilient selectors (data-testid, aria-labels, text content); implement selector versioning; automated DOM change detection alerts; API fallback activates instantly |
+| ChatGPT detects Playwright automation (captcha, bot detection) | M | M | Playwright stealth mode (fingerprint masking, human-like delays, mouse movements); persistent sessions reduce login frequency; rotate user agents; API fallback |
+| Higgsfield web UI changes break Playwright automation | M | M | Same resilient selector strategy as ChatGPT; automated visual regression tests on Higgsfield pages; API fallback; weekly automated UI smoke tests |
+| ChatGPT Plus session rate limits (too many image gens) | M | L | Queue and throttle Playwright requests; space generations 30s apart; overflow to API when rate limited |
+| Playwright Docker container uses too much RAM (Chromium instances) | M | M | Context pooling (max 5 concurrent); aggressive context recycling; shared browser instance; memory monitoring alerts |
 
 **Hard Constraints** (non-negotiable):
 - All API credentials stored as environment variables, NEVER in source code or database (except encrypted OAuth tokens)
@@ -760,17 +790,61 @@ This dual pipeline means the video-worker handles two distinct flows:
 - **Template-based** (Creatomate): branded content, product showcases, text animations
 - **AI-generated** (Higgsfield): talking-head content, cinematic scenes, dynamic visuals
 
-### Playwright Web Automation Architecture
+### Playwright Web Automation Architecture (CRITICAL — Primary Access Layer)
+
+> **ARCHITECTURAL DECISION**: Playwright is the **PRIMARY** method for accessing ChatGPT and Higgsfield.
+> API access is the **FALLBACK** for batch jobs or when Playwright sessions are unavailable.
+> This saves significant cost (ChatGPT Plus $20/mo flat vs. $0.02-0.19/image via API) and
+> unlocks the **full 53-tool Higgsfield web UI** which has more features than the Cloud API.
 
 Playwright serves as the unified browser automation layer across the entire platform:
 
-| Use Case | What Playwright Does | Why |
-|----------|---------------------|-----|
-| **Photopea Mockup Engine** | Launches Chromium, navigates to self-hosted Photopea, sends postMessage commands, receives exported images | Photopea has no REST API — browser automation is the only way |
-| **ChatGPT Web Image Generation** | Navigates to ChatGPT, sends image generation prompts in chat UI, downloads generated images | Alternative to OpenAI API for users who have ChatGPT Plus but not API credits; also accesses DALL-E features not in API |
-| **Platform Analytics Scraping** | Logs into social platforms, scrapes analytics dashboards, extracts engagement data | Some metrics not available via API (e.g., TikTok detailed demographics, Instagram Insights nuances) |
-| **Trending Content Discovery** | Browses trending pages, scrapes hashtag feeds, captures competitor post data | Real-time trend data not available in any API |
-| **Visual Verification** | Takes screenshots of published posts to verify they look correct on the actual platform | QA evidence that content renders correctly |
+| Use Case | What Playwright Does | Why | Priority |
+|----------|---------------------|-----|----------|
+| **ChatGPT Image Generation** | Logs into ChatGPT web, sends image generation prompts in the chat UI, waits for image render, extracts and downloads generated images from the DOM | **PRIMARY image generation** — $20/mo flat (ChatGPT Plus) vs $0.02-0.19/image (API). At 500 images/month, saves $10-95/mo. Also accesses GPT-4o vision features in the chat that aren't in the image-only API | **P0** |
+| **ChatGPT Content Refinement** | Maintains persistent ChatGPT conversation sessions. User says "make it more edgy" → bot relays to ChatGPT via Playwright → ChatGPT refines → bot sends refined content back | Interactive refinement uses ChatGPT's native conversation memory — far better context than stateless API calls | **P0** |
+| **Higgsfield Soul 2.0 / Soul ID** | Navigates to higgsfield.ai/create, selects Soul 2.0, enters prompt, configures style/aspect ratio, submits, polls for completion, downloads generated image | **PRIMARY image generation for character-consistent content** — Soul ID maintains avatar identity across generations | **P0** |
+| **Higgsfield DoP (Image→Video)** | Uploads a generated image to DoP tool, selects camera preset (from 70+), sets duration, submits, downloads generated video | Turns every AI image into a cinematic video clip — the core of the video pipeline | **P0** |
+| **Higgsfield Speak v2 / Lipsync Studio** | Navigates to Lipsync Studio, uploads avatar photo, enters script text, selects language/emotion, submits, downloads lip-synced talking-head video | Talking-head content without the influencer recording anything — massive productivity gain | **P0** |
+| **Higgsfield Kling 3.0** | Navigates to Kling video generation, enters text prompt, configures duration/aspect, submits, downloads video | Full text-to-video generation for reels, TikToks, shorts | **P0** |
+| **Higgsfield Cinema Studio** | Uses Cinema Studio for multi-scene video production — configure intro, body, CTA scenes, transitions | Multi-scene videos from one brief — no manual editing | **P1** |
+| **Higgsfield Click to Ad** | Pastes product URL into Click to Ad tool, downloads generated UGC ad video | Instant ad creation from product links — monetization content | **P1** |
+| **Higgsfield UGC Factory** | Submits brief to UGC Factory, downloads batch of authentic-looking promotional videos | Batch UGC content at scale | **P1** |
+| **Higgsfield Photodump** | Uploads one avatar → generates same character in 7+ different scenes | Week of content from one character — batch variety | **P1** |
+| **Higgsfield Recast / Face Swap** | Uploads source video + face photo, downloads face-swapped result | Place influencer in trending templates and memes | **P2** |
+| **Higgsfield Style Transfer / Effects** | Applies visual styles, outfit swaps, relighting to existing content | Brand consistency, fashion variety, mood matching | **P2** |
+| **Photopea Mockup Engine** | Launches Chromium, navigates to self-hosted Photopea, sends postMessage commands, receives exported images | Photopea has no REST API — browser automation is the only way | **P0** |
+| **Platform Analytics Scraping** | Logs into social platforms, scrapes analytics dashboards, extracts engagement data | Some metrics not available via API (e.g., TikTok detailed demographics) | **P2** |
+| **Trending Content Discovery** | Browses trending pages, scrapes hashtag feeds, captures competitor post data | Real-time trend data not available in any API | **P2** |
+| **Visual Verification** | Takes screenshots of published posts to verify they look correct on the actual platform | QA evidence that content renders correctly | **P1** |
+
+**Session Persistence Architecture** (CRITICAL for ChatGPT + Higgsfield):
+```typescript
+// Playwright sessions MUST persist cookies/localStorage to stay logged in
+// Without this, every job requires a fresh login (slow, triggers captchas)
+
+interface SessionConfig {
+  // Each service gets its own persistent storage directory
+  chatgpt: {
+    storageDir: './sessions/chatgpt/',    // Cookies + localStorage persisted here
+    loginUrl: 'https://chatgpt.com',
+    sessionCheck: 'nav[aria-label="Chat history"]',  // Selector that proves we're logged in
+    reloginTrigger: 'button:has-text("Log in")',     // Selector that means session expired
+  },
+  higgsfield: {
+    storageDir: './sessions/higgsfield/',
+    loginUrl: 'https://higgsfield.ai',
+    sessionCheck: '[data-testid="user-menu"]',
+    reloginTrigger: 'a[href="/login"]',
+  },
+  photopea: {
+    storageDir: './sessions/photopea/',
+    loginUrl: 'http://localhost:8887',    // Self-hosted Docker
+    sessionCheck: '#app',                  // Photopea app loaded
+    reloginTrigger: null,                  // No login required for self-hosted
+  },
+}
+```
 
 **Playwright Config**:
 ```typescript
@@ -788,8 +862,9 @@ export const config: PlaywrightConfig = {
   ],
   contextOptions: {
     viewport: { width: 1920, height: 1080 },
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)...',
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     locale: 'en-US',
+    storageState: undefined,  // Loaded per-service from SessionConfig.storageDir
   },
   pool: {
     maxContexts: 5,             // Max concurrent browser contexts
@@ -797,6 +872,18 @@ export const config: PlaywrightConfig = {
     recycleAfter: 50,           // Recycle context after 50 jobs (memory leak prevention)
   },
 };
+```
+
+**Dual-Access Fallback Pattern** (applies to both ChatGPT and Higgsfield):
+```
+1. Try Playwright browser session first (PRIMARY — cheaper, more features)
+   ├── Session cookie valid? → Execute in browser → Download result → Done
+   ├── Session expired? → Re-login via Playwright → Retry → Done
+   └── Playwright fails (captcha, rate limit, DOM change)?
+       ↓
+2. Fall back to API (SECONDARY — more reliable, more expensive)
+   ├── ChatGPT failed? → Call OpenAI gpt-image-1 API directly
+   └── Higgsfield web failed? → Call Higgsfield Cloud API (hf-api-key + hf-secret)
 ```
 
 ---
